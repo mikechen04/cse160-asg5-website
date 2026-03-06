@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
 import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
+import { MTLLoader } from 'three/addons/loaders/MTLLoader.js';
 
 // basic three.js fp scene for asgn5
 // keeping it pretty straightforward, not trying to be fancy
@@ -43,8 +44,7 @@ controls.addEventListener('unlock', () => {
   overlay.style.display = '';
 });
 
-// skybox (cubemap)
-// using the threejs example textures so i don't need to ship a bunch of images
+// skybox (cubemap) - day mode
 const skyboxUrls = [
   'https://threejs.org/examples/textures/cube/Bridge2/posx.jpg',
   'https://threejs.org/examples/textures/cube/Bridge2/negx.jpg',
@@ -53,7 +53,40 @@ const skyboxUrls = [
   'https://threejs.org/examples/textures/cube/Bridge2/posz.jpg',
   'https://threejs.org/examples/textures/cube/Bridge2/negz.jpg'
 ];
-scene.background = new THREE.CubeTextureLoader().load(skyboxUrls);
+const daySkybox = new THREE.CubeTextureLoader().load(skyboxUrls);
+scene.background = daySkybox;
+
+// night mode: dark sky and dimmer lights
+const nightBackground = new THREE.Color(0x0a0a1e);
+let isNight = false;
+
+function applyLightingMode() {
+  if (isNight) {
+    scene.background = nightBackground;
+    ambientLight.intensity = 0.06;
+    hemiLight.color.setHex(0x1a2a4a);
+    hemiLight.groundColor.setHex(0x050510);
+    hemiLight.intensity = 0.2;
+    dirLight.intensity = 0.12;
+    dirLight.color.setHex(0xaaccff);
+    if (movingLightOn) {
+      movingPointLight.intensity = 1.4;
+      movingPointLight.color.setHex(0xffdd99);
+    }
+  } else {
+    scene.background = daySkybox;
+    ambientLight.intensity = 0.32;
+    hemiLight.color.setHex(0xaad7ff);
+    hemiLight.groundColor.setHex(0x2a1a0a);
+    hemiLight.intensity = 0.55;
+    dirLight.intensity = 1.0;
+    dirLight.color.setHex(0xffffff);
+    if (movingLightOn) {
+      movingPointLight.intensity = 0.9;
+      movingPointLight.color.setHex(0xffbb88);
+    }
+  }
+}
 
 // lights (at least 3 types)
 const ambientLight = new THREE.AmbientLight(0xffffff, 0.32);
@@ -91,6 +124,14 @@ camera.add(flashlight.target);
 scene.add(camera);
 
 let flashlightOn = true;
+// there's a moving point light that orbits the scene; can be toggled with L
+let movingLightOn = true;
+// wow thing state: tower and its light only wake up after you grab all orbs
+let towerActivated = false;
+let towerLight = null;
+let tower = null;
+// toggle tower beacon on/off after it's been activated (only matters once all orbs collected)
+let towerLightOn = true;
 
 // textures
 const textureLoader = new THREE.TextureLoader();
@@ -142,6 +183,23 @@ const texCubeMat = new THREE.MeshStandardMaterial({ map: brickTex, roughness: 0.
 const animatedCube = addSolid(new THREE.Mesh(new THREE.BoxGeometry(1.2, 1.2, 1.2), texCubeMat));
 animatedCube.position.set(0, 1.1, 0);
 
+// simple tower that will light up as a beacon when you finish collecting all orbs
+const towerGeo = new THREE.CylinderGeometry(0.9, 1.1, 6, 20);
+const towerMat = new THREE.MeshStandardMaterial({
+  color: 0x333344,
+  roughness: 0.6,
+  metalness: 0.15,
+  emissive: 0x000000,
+  emissiveIntensity: 0.0
+});
+tower = addSolid(new THREE.Mesh(towerGeo, towerMat));
+// move the tower off to its own corner so it is separated from other props
+tower.position.set(12, 3.0, 10);
+
+towerLight = new THREE.PointLight(0x88ffdd, 0, 40, 2);
+tower.add(towerLight);
+towerLight.position.set(0, 1.3, 0);
+
 // a bunch of boxes (buildings)
 for (let i = 0; i < 10; i++) {
   const b = addSolid(new THREE.Mesh(boxGeo, boxMat));
@@ -179,36 +237,63 @@ const knot = addSolid(new THREE.Mesh(
 ));
 knot.position.set(4.3, 1.5, 2.0);
 
-// custom 3d model (obj)
+// custom 3d model (obj + mtl)
 const objGroup = new THREE.Group();
 scene.add(objGroup);
 
-const objLoader = new OBJLoader();
-objLoader.load(
-  './models/twist.obj',
-  (root) => {
-    // quick material swap so it lights nicely and is clearly textured
-    root.traverse((child) => {
-      if (child && child.isMesh) {
-        child.material = new THREE.MeshStandardMaterial({
+const mtlLoader = new MTLLoader();
+mtlLoader.load(
+  './models/twist.mtl',
+  (mtl) => {
+    // preload so textures are ready
+    mtl.preload();
+
+    const objLoader = new OBJLoader();
+    objLoader.setMaterials(mtl);
+
+    objLoader.load(
+      './models/twist.obj',
+      (root) => {
+        // use a simple brick material so the model clearly looks textured
+        const twistMaterial = new THREE.MeshStandardMaterial({
           color: 0xffffff,
           map: brickTex,
           roughness: 0.55,
-          metalness: 0.1
+          metalness: 0.1,
+          side: THREE.DoubleSide
         });
-        child.castShadow = true;
-        child.receiveShadow = true;
+
+        root.traverse((child) => {
+          if (child && child.isMesh) {
+            child.material = twistMaterial;
+            child.castShadow = true;
+            child.receiveShadow = true;
+          }
+        });
+
+        root.scale.setScalar(0.9);
+        root.position.set(-3.5, 0.0, 2.5);
+        objGroup.add(root);
+
+        if (hud) hud.textContent = 'custom obj + mtl loaded';
+      },
+      (p) => {
+        // progress can be weird (total is sometimes 0) so just be safe
+        if (hud) {
+          const percent = p.total > 0 ? Math.floor((p.loaded / p.total) * 100) : 0;
+          hud.textContent = 'loading model... ' + percent + '%';
+        }
+      },
+      (e) => {
+        console.log('obj load failed', e);
+        if (hud) hud.textContent = 'model load failed (check console)';
       }
-    });
-    root.scale.setScalar(0.9);
-    root.position.set(-3.5, 0.0, 2.5);
-    objGroup.add(root);
+    );
   },
-  (p) => {
-    if (hud) hud.textContent = 'loading model... ' + Math.floor((p.loaded / Math.max(p.total, 1)) * 100) + '%';
-  },
+  undefined,
   (e) => {
-    console.log('obj load failed', e);
+    console.log('mtl load failed', e);
+    if (hud) hud.textContent = 'mtl load failed (check console)';
   }
 );
 
@@ -287,6 +372,31 @@ document.addEventListener('keydown', (e) => {
     flashlightOn = !flashlightOn;
     flashlight.visible = flashlightOn;
   }
+
+  if (e.code === 'KeyN') {
+    isNight = !isNight;
+    applyLightingMode();
+  }
+
+  if (e.code === 'KeyL') {
+    movingLightOn = !movingLightOn;
+    if (movingLightOn) {
+      applyLightingMode();
+    } else {
+      movingPointLight.intensity = 0;
+    }
+  }
+
+  // toggle tower beacon light on/off (only does something after all orbs collected)
+  if (e.code === 'KeyT' && towerActivated && towerLight && tower) {
+    towerLightOn = !towerLightOn;
+    if (!towerLightOn) {
+      towerLight.intensity = 0;
+      tower.material.emissiveIntensity = 0;
+    } else {
+      tower.material.emissiveIntensity = 2.0;
+    }
+  }
 });
 
 document.addEventListener('keyup', (e) => {
@@ -326,6 +436,17 @@ function animate() {
   movingPointLight.position.z = Math.sin(t * 0.65) * 10;
   movingPointLight.position.y = 2.6 + Math.sin(t * 1.3) * 0.4;
 
+  // if the tower is active, pulse its light and spin it (unless user toggled light off)
+  if (towerActivated && towerLight && tower) {
+    tower.rotation.y += dt * 0.5;
+    if (towerLightOn) {
+      const pulse = 0.5 + Math.sin(t * 3.5) * 0.5;
+      towerLight.intensity = 2.7 + pulse * 1.6;
+    } else {
+      towerLight.intensity = 0;
+    }
+  }
+
   // bob the orbs a bit so they look alive
   for (let i = 0; i < collectibles.length; i++) {
     collectibles[i].position.y = 1.2 + Math.sin(t * 2.2 + i) * 0.12;
@@ -363,11 +484,22 @@ function animate() {
   // hud text
   const totalOrbs = 8;
   const done = collectedCount >= totalOrbs;
+
+  // once all orbs are collected, light up the tower as a beacon
+  if (done && !towerActivated && towerLight && tower) {
+    towerActivated = true;
+    towerLight.intensity = 7.0;
+    // make the tower mesh itself glow a bit too
+    tower.material.emissive = new THREE.Color(0x88ffdd);
+    tower.material.emissiveIntensity = 2.0;
+  }
+
   if (hud) {
+    const towerHint = towerActivated ? ' | t: tower light ' + (towerLightOn ? 'on' : 'off') : '';
     hud.innerHTML =
       'orbs: <b>' + collectedCount + '/' + totalOrbs + '</b>' +
-      (done ? ' (all collected!)' : '') +
-      '<br/>mouse: look (click start) | wasd: move | space: hop | shift: sprint | f: flashlight';
+      (done ? ' <span style="color:#88ffdd">(all collected! tower beacon lit)</span>' : '') +
+      '<br/>mouse: look (click start) | wasd: move | space: hop | shift: sprint | f: flashlight | n: ' + (isNight ? 'day' : 'night') + ' | l: orbit light ' + (movingLightOn ? 'on' : 'off') + towerHint;
   }
 
   renderer.render(scene, camera);

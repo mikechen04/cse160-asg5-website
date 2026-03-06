@@ -1,5 +1,9 @@
+mtllib twist.mtl
+
 # twisted prism style model
 # has more faces than a simple cube so it looks more "complex"
+
+usemtl twistMat
 
 v 1.000 -1.000 0.000
 v 0.707 -1.000 0.707

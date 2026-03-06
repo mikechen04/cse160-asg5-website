@@ -1,0 +1,12 @@
+newmtl twistMat
+# basic white-ish material that uses a brick texture
+Ka 1.000000 1.000000 1.000000
+Kd 1.000000 1.000000 1.000000
+Ks 0.200000 0.200000 0.200000
+Ns 50.000
+d 1.0
+illum 2
+
+# using the same brick texture url as the textured cube
+map_Kd https://threejs.org/examples/textures/brick_diffuse.jpg
+

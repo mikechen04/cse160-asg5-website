@@ -101,15 +101,13 @@
         <h2>asgn5 three.js first-person exploration</h2>
         <p>
           click <b>start</b> to lock your mouse (first-person look). use <b>wasd</b> to move, <b>space</b> to hop,
-          <b>shift</b> to sprint, and <b>f</b> to toggle a flashlight.
+          <b>shift</b> to sprint, <b>f</b> to toggle a flashlight, and <b>n</b> to switch day/night. there is a random
+          spotlight that orbits the scene; press <b>l</b> to turn it off or on.
         </p>
         <p>
           <b>wow point note</b>: i added a tiny "collect the glowing orbs" thing. when you click, it raycasts from the
-          camera, and if you hit an orb it disappears and your score goes up.
-        </p>
-        <p style="opacity: 0.9">
-          heads up: because this uses ES modules + loading files (like the obj), it needs to be run from a local server
-          (not double-clicked as a file).
+          camera, and if you hit an orb it disappears and your score goes up. once you grab all 8, a distant tower
+          lights up as a glowing beacon; press <b>t</b> to toggle that tower light on/off.
         </p>
         <button id="startBtn">start</button>
       </div>
